@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>산모 관리 - 산후도우미 관리 시스템</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="index.html">산후도우미 관리 시스템</a>
+  <nav>
+    <a href="index.html">일정 보드</a>
+    <a href="caregivers.html">관리사</a>
+    <a href="mothers.html">산모</a>
+    <a href="care-records.html">육아 기록</a>
+  </nav>
+</header>
+
+<div class="container">
+
+  <!-- 등록 폼 -->
+  <div class="card">
+    <div class="section-title">산모 등록</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>이름 *</label>
+        <input type="text" id="f-name" placeholder="예: 이산모">
+      </div>
+      <div class="form-group">
+        <label>전화번호 *</label>
+        <input type="text" id="f-phone" placeholder="예: 010-9876-5432">
+      </div>
+      <div class="form-group">
+        <label>주소 (선택)</label>
+        <input type="text" id="f-address" placeholder="예: 서울시 서초구">
+      </div>
+      <div class="form-group">
+        <label>생년월일 *</label>
+        <input type="date" id="f-birth">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="createMother()">등록</button>
+      <button class="btn btn-secondary" onclick="clearForm()">초기화</button>
+    </div>
+    <div id="form-msg" class="msg"></div>
+  </div>
+
+  <!-- 목록 -->
+  <div class="card">
+    <div class="section-title">산모 목록</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>이름</th><th>전화번호</th><th>주소</th><th>생년월일</th></tr>
+        </thead>
+        <tbody id="list-tbody">
+          <tr><td colspan="5" class="empty">로딩 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script src="common.js"></script>
+<script>
+  async function loadList() {
+    const tbody = document.getElementById('list-tbody');
+    try {
+      const list = await api.get('/mothers');
+      tbody.innerHTML = '';
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">등록된 산모가 없습니다.</td></tr>';
+        return;
+      }
+      list.forEach(m => {
+        const tr = document.createElement('tr');
+        const idTd  = document.createElement('td');
+        const nameTd = document.createElement('td');
+        const phoneTd = document.createElement('td');
+        const addrTd = document.createElement('td');
+        const birthTd = document.createElement('td');
+
+        idTd.textContent = m.id;
+        nameTd.textContent = m.name;
+        phoneTd.textContent = m.phone;
+        addrTd.textContent = m.address || '-';
+        birthTd.textContent = m.birthDate;
+
+        tr.append(idTd, nameTd, phoneTd, addrTd, birthTd);
+        tbody.appendChild(tr);
+      });
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="5" class="empty">목록 로드 실패: ${e.message}</td></tr>`;
+    }
+  }
+
+  async function createMother() {
+    const name    = document.getElementById('f-name').value.trim();
+    const phone   = document.getElementById('f-phone').value.trim();
+    const address = document.getElementById('f-address').value.trim();
+    const birth   = document.getElementById('f-birth').value;
+    const msg     = document.getElementById('form-msg');
+
+    if (!name || !phone || !birth) {
+      showMsg(msg, 'error', '이름, 전화번호, 생년월일은 필수입니다.');
+      return;
+    }
+    try {
+      const created = await api.post('/mothers', {
+        name, phone, address: address || null, birthDate: birth,
+      });
+      clearForm();
+      showMsg(msg, 'success', `등록 완료 (ID: ${created.id})`);
+      loadList();
+    } catch (e) {
+      showMsg(msg, 'error', e.message);
+    }
+  }
+
+  function clearForm() {
+    ['f-name','f-phone','f-address','f-birth'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    hideMsg(document.getElementById('form-msg'));
+  }
+
+  loadList();
+</script>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>관리사 관리 - 산후도우미 관리 시스템</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="index.html">산후도우미 관리 시스템</a>
+  <nav>
+    <a href="index.html">일정 보드</a>
+    <a href="caregivers.html">관리사</a>
+    <a href="mothers.html">산모</a>
+    <a href="care-records.html">육아 기록</a>
+  </nav>
+</header>
+
+<div class="container">
+
+  <!-- 등록 폼 -->
+  <div class="card">
+    <div class="section-title">관리사 등록</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>이름 *</label>
+        <input type="text" id="f-name" placeholder="예: 김관리">
+      </div>
+      <div class="form-group">
+        <label>전화번호 *</label>
+        <input type="text" id="f-phone" placeholder="예: 010-1234-5678">
+      </div>
+      <div class="form-group">
+        <label>주소 (선택)</label>
+        <input type="text" id="f-address" placeholder="예: 서울시 강남구">
+      </div>
+      <div class="form-group">
+        <label>입사일 *</label>
+        <input type="date" id="f-hire">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="createCaregiver()">등록</button>
+      <button class="btn btn-secondary" onclick="clearForm()">초기화</button>
+    </div>
+    <div id="form-msg" class="msg"></div>
+  </div>
+
+  <!-- 목록 -->
+  <div class="card">
+    <div class="section-title">관리사 목록</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>이름</th><th>전화번호</th><th>주소</th><th>입사일</th><th>상태</th><th>수정</th><th>상태 변경</th>
+          </tr>
+        </thead>
+        <tbody id="list-tbody">
+          <tr><td colspan="8" class="empty">로딩 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- 수정 모달 -->
+<div class="modal-backdrop" id="edit-modal">
+  <div class="modal">
+    <h3>관리사 정보 수정</h3>
+    <input type="hidden" id="edit-id">
+    <div class="form-grid">
+      <div class="form-group">
+        <label>이름 *</label>
+        <input type="text" id="edit-name">
+      </div>
+      <div class="form-group">
+        <label>전화번호 *</label>
+        <input type="text" id="edit-phone">
+      </div>
+      <div class="form-group" style="grid-column: 1 / -1">
+        <label>주소 (선택)</label>
+        <input type="text" id="edit-address">
+      </div>
+    </div>
+    <div class="form-actions" style="margin-top:20px">
+      <button class="btn btn-primary" onclick="submitEdit()">저장</button>
+      <button class="btn btn-secondary" onclick="closeModal()">취소</button>
+    </div>
+    <div id="edit-msg" class="msg"></div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+  async function loadList() {
+    const tbody = document.getElementById('list-tbody');
+    try {
+      const list = await api.get('/caregivers');
+      tbody.innerHTML = '';
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty">등록된 관리사가 없습니다.</td></tr>';
+        return;
+      }
+      list.forEach(c => {
+        const tr = document.createElement('tr');
+        const statusTd = document.createElement('td');
+        statusTd.appendChild(statusBadge(c.status));
+
+        const toggleLabel = c.status === 'ACTIVE' ? '비활성화' : '활성화';
+        const toggleClass = c.status === 'ACTIVE' ? 'btn-warning' : 'btn-success';
+
+        tr.innerHTML = `
+          <td>${c.id}</td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td>${c.hireDate}</td>
+        `;
+        // textContent로 삽입 (XSS 방지)
+        tr.cells[1].textContent = c.name;
+        tr.cells[2].textContent = c.phone;
+        tr.cells[3].textContent = c.address || '-';
+        tr.appendChild(statusTd);
+
+        const editTd = document.createElement('td');
+        const editBtn = document.createElement('button');
+        editBtn.className = 'btn btn-secondary btn-sm';
+        editBtn.textContent = '수정';
+        editBtn.onclick = () => openEditModal(c);
+        editTd.appendChild(editBtn);
+        tr.appendChild(editTd);
+
+        const toggleTd = document.createElement('td');
+        const toggleBtn = document.createElement('button');
+        toggleBtn.className = `btn ${toggleClass} btn-sm`;
+        toggleBtn.textContent = toggleLabel;
+        toggleBtn.onclick = () => toggleStatus(c.id, c.status);
+        toggleTd.appendChild(toggleBtn);
+        tr.appendChild(toggleTd);
+
+        tbody.appendChild(tr);
+      });
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty">목록 로드 실패: ${e.message}</td></tr>`;
+    }
+  }
+
+  async function createCaregiver() {
+    const name    = document.getElementById('f-name').value.trim();
+    const phone   = document.getElementById('f-phone').value.trim();
+    const address = document.getElementById('f-address').value.trim();
+    const hire    = document.getElementById('f-hire').value;
+    const msg     = document.getElementById('form-msg');
+
+    if (!name || !phone || !hire) {
+      showMsg(msg, 'error', '이름, 전화번호, 입사일은 필수입니다.');
+      return;
+    }
+    try {
+      const created = await api.post('/caregivers', {
+        name, phone, address: address || null, hireDate: hire,
+      });
+      clearForm();
+      showMsg(msg, 'success', `등록 완료 (ID: ${created.id})`);
+      loadList();
+    } catch (e) {
+      showMsg(msg, 'error', e.message);
+    }
+  }
+
+  function clearForm() {
+    ['f-name','f-phone','f-address','f-hire'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    hideMsg(document.getElementById('form-msg'));
+  }
+
+  function openEditModal(c) {
+    document.getElementById('edit-id').value = c.id;
+    document.getElementById('edit-name').value = c.name;
+    document.getElementById('edit-phone').value = c.phone;
+    document.getElementById('edit-address').value = c.address || '';
+    hideMsg(document.getElementById('edit-msg'));
+    document.getElementById('edit-modal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('edit-modal').classList.remove('open');
+  }
+
+  async function submitEdit() {
+    const id      = document.getElementById('edit-id').value;
+    const name    = document.getElementById('edit-name').value.trim();
+    const phone   = document.getElementById('edit-phone').value.trim();
+    const address = document.getElementById('edit-address').value.trim();
+    const msg     = document.getElementById('edit-msg');
+
+    if (!name || !phone) {
+      showMsg(msg, 'error', '이름과 전화번호는 필수입니다.');
+      return;
+    }
+    try {
+      await api.put(`/caregivers/${id}`, { name, phone, address: address || null });
+      showMsg(msg, 'success', '수정 완료');
+      loadList();
+      setTimeout(closeModal, 800);
+    } catch (e) {
+      showMsg(msg, 'error', e.message);
+    }
+  }
+
+  async function toggleStatus(id, currentStatus) {
+    const newStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    try {
+      await api.patch(`/caregivers/${id}/status`, { status: newStatus });
+      loadList();
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+
+  // 모달 외부 클릭 시 닫기
+  document.getElementById('edit-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+  });
+
+  loadList();
+</script>
+</body>
+</html>

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>육아 기록 - 산후도우미 관리 시스템</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="index.html">산후도우미 관리 시스템</a>
+  <nav>
+    <a href="index.html">일정 보드</a>
+    <a href="caregivers.html">관리사</a>
+    <a href="mothers.html">산모</a>
+    <a href="care-records.html">육아 기록</a>
+  </nav>
+</header>
+
+<div class="container">
+
+  <!-- 배정·날짜 선택 -->
+  <div class="card">
+    <div class="section-title">배정 · 날짜 선택</div>
+    <div id="select-notice" class="msg" style="display:none"></div>
+    <div class="form-grid">
+      <div class="form-group" style="grid-column: 1 / -1">
+        <label>배정 선택 (취소된 배정 제외)</label>
+        <select id="sel-assignment" onchange="onAssignmentChange()">
+          <option value="">— 선택 —</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>날짜 (배정 기간 내)</label>
+        <input type="date" id="sel-date" onchange="onDateChange()">
+      </div>
+    </div>
+  </div>
+
+  <!-- 등록 폼 -->
+  <div class="card" id="record-form-card">
+    <div class="section-title">기록 등록</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>종류</label>
+        <select id="f-type" onchange="toggleTypeFields()">
+          <option value="FEEDING">수유</option>
+          <option value="DIAPER">배변</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>시각</label>
+        <input type="time" id="f-time" value="09:00">
+      </div>
+      <div class="form-group" id="f-amount-group">
+        <label>수유량 ml (선택)</label>
+        <input type="number" id="f-amount" placeholder="예: 120" min="0">
+      </div>
+      <div class="form-group" id="f-diaper-group" style="display:none">
+        <label>배변 종류</label>
+        <select id="f-diaper">
+          <option value="URINE">소변</option>
+          <option value="STOOL">대변</option>
+        </select>
+      </div>
+      <div class="form-group" style="grid-column: 1 / -1">
+        <label>메모 (선택)</label>
+        <input type="text" id="f-memo" placeholder="예: 잘 먹음">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" id="f-submit" onclick="createRecord()">등록</button>
+    </div>
+    <div id="form-msg" class="msg"></div>
+  </div>
+
+  <!-- 요약 -->
+  <div class="card" id="summary-card" style="display:none">
+    <div class="section-title" id="summary-title">하루 요약</div>
+    <div class="summary-box">
+      <div class="summary-item"><div class="val" id="s-feeding">-</div><div class="lbl">수유 횟수</div></div>
+      <div class="summary-item"><div class="val" id="s-amount">-</div><div class="lbl">총 수유량 ml</div></div>
+      <div class="summary-item"><div class="val" id="s-urine">-</div><div class="lbl">소변</div></div>
+      <div class="summary-item"><div class="val" id="s-stool">-</div><div class="lbl">대변</div></div>
+    </div>
+  </div>
+
+  <!-- 목록 -->
+  <div class="card" id="list-card" style="display:none">
+    <div class="section-title" id="list-title">하루 기록</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>시각</th><th>종류</th><th>수유량</th><th>배변</th><th>메모</th></tr>
+        </thead>
+        <tbody id="record-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script src="common.js"></script>
+<script>
+  let assignments = [];   // 전체 ACTIVE 배정 캐시
+
+  // ── 초기 로드 ─────────────────────────────────────────
+  async function loadAssignments() {
+    const notice = document.getElementById('select-notice');
+    const sel    = document.getElementById('sel-assignment');
+    try {
+      const all = await api.get('/assignments');
+      assignments = all.filter(a => a.status === 'ACTIVE');
+
+      if (!assignments.length) {
+        notice.className = 'msg msg-info';
+        notice.innerHTML = '등록된 배정이 없습니다. <a href="index.html">일정 보드</a>에서 먼저 배정을 등록해주세요.';
+        notice.style.display = 'block';
+        document.getElementById('f-submit').disabled = true;
+        return;
+      }
+
+      sel.innerHTML = '<option value="">— 선택 —</option>';
+      assignments.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `${a.caregiverName} → ${a.motherName} (${fmtShort(a.startDate)}~${fmtShort(a.endDate)})`;
+        sel.appendChild(opt);
+      });
+    } catch (e) {
+      notice.className = 'msg msg-error';
+      notice.textContent = '배정 목록 로드 실패: ' + e.message;
+      notice.style.display = 'block';
+    }
+  }
+
+  function onAssignmentChange() {
+    const id  = document.getElementById('sel-assignment').value;
+    const dateInput = document.getElementById('sel-date');
+
+    if (!id) {
+      dateInput.min = '';
+      dateInput.max = '';
+      dateInput.value = '';
+      hideDayData();
+      return;
+    }
+    const a = assignments.find(x => String(x.id) === id);
+    dateInput.min   = a.startDate;
+    dateInput.max   = a.endDate;
+    // 기간 안에서 오늘 또는 시작일로 기본값 설정
+    const today = fmt(new Date());
+    if (today >= a.startDate && today <= a.endDate) {
+      dateInput.value = today;
+    } else {
+      dateInput.value = a.startDate;
+    }
+    onDateChange();
+  }
+
+  function onDateChange() {
+    const id   = document.getElementById('sel-assignment').value;
+    const date = document.getElementById('sel-date').value;
+    if (id && date) loadDayData(id, date);
+  }
+
+  // ── 하루 목록 + 요약 로드 ─────────────────────────────
+  async function loadDayData(assignmentId, date) {
+    try {
+      const [records, summary] = await Promise.all([
+        api.get(`/assignments/${assignmentId}/care-records?date=${date}`),
+        api.get(`/assignments/${assignmentId}/care-records/summary?date=${date}`),
+      ]);
+      renderList(records, date);
+      renderSummary(summary, date);
+    } catch (e) {
+      showMsg(document.getElementById('form-msg'), 'error', '기록 로드 실패: ' + e.message);
+    }
+  }
+
+  function renderList(records, date) {
+    const card  = document.getElementById('list-card');
+    const tbody = document.getElementById('record-tbody');
+    const title = document.getElementById('list-title');
+
+    title.textContent = `${date} 기록 (${records.length}건)`;
+    tbody.innerHTML = '';
+
+    if (!records.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">이 날짜의 기록이 없습니다.</td></tr>';
+    } else {
+      records.forEach(r => {
+        const tr = document.createElement('tr');
+        const timeTd  = document.createElement('td');
+        const typeTd  = document.createElement('td');
+        const amtTd   = document.createElement('td');
+        const diaperTd = document.createElement('td');
+        const memoTd  = document.createElement('td');
+
+        timeTd.textContent   = r.recordedAt.replace('T', ' ').slice(0, 16);
+        typeTd.textContent   = r.recordType === 'FEEDING' ? '수유' : '배변';
+        amtTd.textContent    = r.amountMl != null ? r.amountMl + ' ml' : '-';
+        diaperTd.textContent = r.diaperType === 'URINE' ? '소변' : r.diaperType === 'STOOL' ? '대변' : '-';
+        memoTd.textContent   = r.memo || '-';
+
+        tr.append(timeTd, typeTd, amtTd, diaperTd, memoTd);
+        tbody.appendChild(tr);
+      });
+    }
+    card.style.display = 'block';
+  }
+
+  function renderSummary(summary, date) {
+    const card = document.getElementById('summary-card');
+    document.getElementById('summary-title').textContent = `${date} 요약`;
+    document.getElementById('s-feeding').textContent = summary.feedingCount;
+    document.getElementById('s-amount').textContent  = summary.totalAmountMl;
+    document.getElementById('s-urine').textContent   = summary.urineCount;
+    document.getElementById('s-stool').textContent   = summary.stoolCount;
+    card.style.display = 'block';
+  }
+
+  function hideDayData() {
+    document.getElementById('list-card').style.display    = 'none';
+    document.getElementById('summary-card').style.display = 'none';
+  }
+
+  // ── 등록 ─────────────────────────────────────────────
+  function toggleTypeFields() {
+    const type = document.getElementById('f-type').value;
+    document.getElementById('f-amount-group').style.display = type === 'FEEDING' ? '' : 'none';
+    document.getElementById('f-diaper-group').style.display = type === 'DIAPER'  ? '' : 'none';
+  }
+
+  async function createRecord() {
+    const assignmentId = document.getElementById('sel-assignment').value;
+    const date         = document.getElementById('sel-date').value;
+    const type         = document.getElementById('f-type').value;
+    const time         = document.getElementById('f-time').value;
+    const msg          = document.getElementById('form-msg');
+
+    if (!assignmentId || !date) {
+      showMsg(msg, 'error', '배정과 날짜를 먼저 선택해주세요.');
+      return;
+    }
+    if (!time) {
+      showMsg(msg, 'error', '시각은 필수입니다.');
+      return;
+    }
+
+    const body = {
+      recordType: type,
+      recordedAt: `${date}T${time}:00`,
+      amountMl:   type === 'FEEDING' && document.getElementById('f-amount').value
+                    ? Number(document.getElementById('f-amount').value) : null,
+      diaperType: type === 'DIAPER' ? document.getElementById('f-diaper').value : null,
+      memo:       document.getElementById('f-memo').value.trim() || null,
+    };
+
+    try {
+      const created = await api.post(`/assignments/${assignmentId}/care-records`, body);
+      showMsg(msg, 'success', `등록 완료 (ID: ${created.id})`);
+      // 입력 필드 초기화 (종류·시각 유지, 나머지 초기화)
+      document.getElementById('f-amount').value = '';
+      document.getElementById('f-memo').value   = '';
+      // 목록·요약 즉시 새로고침
+      loadDayData(assignmentId, date);
+    } catch (e) {
+      showMsg(msg, 'error', e.message);
+    }
+  }
+
+  loadAssignments();
+</script>
+</body>
+</html>
