@@ -1,0 +1,17 @@
+# 로컬 개발용: PostgreSQL만 실행 (앱은 IntelliJ에서 실행)
+# 운영 서버용은 docker-compose.prod.yml 참고
+services:
+  db:
+    image: postgres:16
+    container_name: carecenter-db
+    environment:
+      POSTGRES_DB: carecenter
+      POSTGRES_USER: carecenter
+      POSTGRES_PASSWORD: carecenter
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

@@ -1,0 +1,78 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: GitHub Container Registry 로그인
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 이미지 빌드 및 푸시 (커밋 해시 + latest 태그)
+        uses: docker/build-push-action@v5
+        with:
+          context: ./carecenter
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/carecenter:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/carecenter:latest
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: docker-compose.prod.yml EC2에 복사
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: carecenter/docker-compose.prod.yml
+          target: ~/carecenter/
+          strip_components: 1
+
+      - name: EC2 배포
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: GITHUB_TOKEN,GITHUB_ACTOR,DB_NAME,DB_USERNAME,DB_PASSWORD
+          script: |
+            # ghcr.io 로그인
+            echo $GITHUB_TOKEN | docker login ghcr.io -u $GITHUB_ACTOR --password-stdin
+
+            mkdir -p ~/carecenter
+            cd ~/carecenter
+
+            # 환경변수 파일 갱신 (DB 접속 정보)
+            printf 'DB_NAME=%s\nDB_USERNAME=%s\nDB_PASSWORD=%s\n' \
+              "$DB_NAME" "$DB_USERNAME" "$DB_PASSWORD" > .env
+
+            # 최신 이미지 가져와서 앱 재시작 (DB 컨테이너는 유지)
+            docker compose -f docker-compose.prod.yml pull app
+            docker compose -f docker-compose.prod.yml up -d
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}

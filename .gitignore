@@ -1,0 +1,16 @@
+carecenter/HELP.md
+carecenter/.gradle
+carecenter/build/
+!carecenter/gradle/wrapper/gradle-wrapper.jar
+!carecenter/**/src/main/**/build/
+!carecenter/**/src/test/**/build/
+carecenter/.idea
+carecenter/*.iws
+carecenter/*.iml
+carecenter/*.ipr
+carecenter/out/
+carecenter/bin/
+carecenter/.vscode/
+.claude/
+.idea/
+carecenter/.git_backup/

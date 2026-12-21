@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>산후도우미 관리 시스템 - 일정 보드</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Malgun Gothic', sans-serif; background: #f5f7fa; color: #333; }
+    header { background: #2c5f8a; color: white; padding: 16px 24px; }
+    header h1 { font-size: 1.3rem; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+
+    /* 검색 폼 */
+    .search-bar { display: flex; gap: 12px; align-items: flex-end; margin-bottom: 24px; flex-wrap: wrap; }
+    .search-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #555; }
+    .search-bar input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.95rem; }
+    .btn { padding: 9px 20px; background: #2c5f8a; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.95rem; }
+    .btn:hover { background: #1e4870; }
+    .btn-secondary { background: #6c757d; }
+    .btn-secondary:hover { background: #5a6268; }
+
+    /* 일정 보드 */
+    #board-section h2 { font-size: 1.1rem; margin-bottom: 12px; color: #2c5f8a; }
+    .board-table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    .board-table th { background: #2c5f8a; color: white; padding: 12px 14px; text-align: left; font-size: 0.9rem; }
+    .board-table td { padding: 11px 14px; border-bottom: 1px solid #eee; font-size: 0.9rem; }
+    .board-table tr:last-child td { border-bottom: none; }
+    .board-table tr:hover td { background: #f0f6fc; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 0.78rem; font-weight: bold; }
+    .badge-active { background: #d4edda; color: #155724; }
+    .btn-cancel { padding: 4px 12px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+    .btn-cancel:hover { background: #c82333; }
+    #board-empty { text-align: center; color: #888; padding: 32px; display: none; }
+
+    /* 배정 등록 폼 */
+    .form-card { background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); padding: 24px; margin-top: 32px; }
+    .form-card h2 { font-size: 1.1rem; margin-bottom: 20px; color: #2c5f8a; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 0.85rem; color: #555; font-weight: 500; }
+    .form-group input, .form-group select { padding: 9px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.95rem; }
+    .form-actions { margin-top: 20px; display: flex; gap: 10px; }
+    .msg { margin-top: 10px; padding: 10px 14px; border-radius: 4px; font-size: 0.9rem; display: none; }
+    .msg-success { background: #d4edda; color: #155724; }
+    .msg-error { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>산후도우미 관리 시스템</h1>
+</header>
+<div class="container">
+
+  <!-- 일정 보드 조회 -->
+  <section id="board-section">
+    <div class="search-bar">
+      <label>조회 시작일 <input type="date" id="start-date"></label>
+      <label>조회 종료일 <input type="date" id="end-date"></label>
+      <button class="btn" onclick="loadBoard()">조회</button>
+    </div>
+    <h2>배정 일정 보드</h2>
+    <table class="board-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>관리사</th>
+          <th>산모</th>
+          <th>시작일</th>
+          <th>종료일</th>
+          <th>출근</th>
+          <th>퇴근</th>
+          <th>상태</th>
+          <th>취소</th>
+        </tr>
+      </thead>
+      <tbody id="board-tbody"></tbody>
+    </table>
+    <p id="board-empty">해당 기간에 배정이 없습니다.</p>
+  </section>
+
+  <!-- 배정 등록 폼 -->
+  <section class="form-card">
+    <h2>배정 등록</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>관리사 ID</label>
+        <input type="number" id="f-caregiver" placeholder="예: 1">
+      </div>
+      <div class="form-group">
+        <label>산모 ID</label>
+        <input type="number" id="f-mother" placeholder="예: 1">
+      </div>
+      <div class="form-group">
+        <label>시작일</label>
+        <input type="date" id="f-start">
+      </div>
+      <div class="form-group">
+        <label>종료일 (최소 5일)</label>
+        <input type="date" id="f-end">
+      </div>
+      <div class="form-group">
+        <label>기본 출근 시각</label>
+        <input type="time" id="f-start-time" value="09:00">
+      </div>
+      <div class="form-group">
+        <label>기본 퇴근 시각</label>
+        <input type="time" id="f-end-time" value="18:00">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" onclick="createAssignment()">등록</button>
+      <button class="btn btn-secondary" onclick="clearForm()">초기화</button>
+    </div>
+    <div id="form-msg" class="msg"></div>
+  </section>
+</div>
+
+<script>
+  // 오늘 기준 기본 조회 기간 설정
+  (function () {
+    const today = new Date();
+    const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+    const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    document.getElementById('start-date').value = fmt(firstDay);
+    document.getElementById('end-date').value = fmt(lastDay);
+    loadBoard();
+  })();
+
+  function fmt(d) {
+    return d.toISOString().slice(0, 10);
+  }
+
+  async function loadBoard() {
+    const start = document.getElementById('start-date').value;
+    const end = document.getElementById('end-date').value;
+    if (!start || !end) return;
+
+    const res = await fetch(`/schedule-board?startDate=${start}&endDate=${end}`);
+    const data = await res.json();
+    renderBoard(data);
+  }
+
+  function renderBoard(assignments) {
+    const tbody = document.getElementById('board-tbody');
+    const empty = document.getElementById('board-empty');
+    tbody.innerHTML = '';
+    if (!assignments.length) {
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    assignments.forEach(a => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${a.id}</td>
+        <td>${a.caregiverName} <small style="color:#888">(#${a.caregiverId})</small></td>
+        <td>${a.motherName} <small style="color:#888">(#${a.motherId})</small></td>
+        <td>${a.startDate}</td>
+        <td>${a.endDate}</td>
+        <td>${a.defaultStartTime}</td>
+        <td>${a.defaultEndTime}</td>
+        <td><span class="badge badge-active">${a.status}</span></td>
+        <td><button class="btn-cancel" onclick="cancelAssignment(${a.id})">취소</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function cancelAssignment(id) {
+    if (!confirm(`배정 #${id}을 취소하시겠습니까?`)) return;
+    const res = await fetch(`/assignments/${id}`, { method: 'DELETE' });
+    if (res.ok) loadBoard();
+    else alert('취소 실패');
+  }
+
+  async function createAssignment() {
+    const body = {
+      caregiverId: Number(document.getElementById('f-caregiver').value),
+      motherId: Number(document.getElementById('f-mother').value),
+      startDate: document.getElementById('f-start').value,
+      endDate: document.getElementById('f-end').value,
+      defaultStartTime: document.getElementById('f-start-time').value + ':00',
+      defaultEndTime: document.getElementById('f-end-time').value + ':00',
+    };
+
+    const msg = document.getElementById('form-msg');
+    const res = await fetch('/assignments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      msg.className = 'msg msg-success';
+      msg.textContent = `배정 등록 성공 (ID: ${data.id})`;
+      msg.style.display = 'block';
+      clearForm();
+      loadBoard();
+    } else {
+      msg.className = 'msg msg-error';
+      msg.textContent = data.message || '등록 실패';
+      msg.style.display = 'block';
+    }
+  }
+
+  function clearForm() {
+    ['f-caregiver', 'f-mother', 'f-start', 'f-end'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('f-start-time').value = '09:00';
+    document.getElementById('f-end-time').value = '18:00';
+  }
+</script>
+</body>
+</html>
