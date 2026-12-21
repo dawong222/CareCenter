@@ -42,7 +42,9 @@ public class FlywayConfig {
                 String[] emfNames = beanFactory.getBeanNamesForType(
                         AbstractEntityManagerFactoryBean.class, true, false);
                 for (String name : emfNames) {
-                    BeanDefinition bd = ((BeanDefinitionRegistry) beanFactory).getBeanDefinition(name);
+                    // FactoryBean 타입 조회 시 "&name" 형태로 반환되므로 레지스트리 조회 전 & 제거
+                    String registryName = name.startsWith("&") ? name.substring(1) : name;
+                    BeanDefinition bd = ((BeanDefinitionRegistry) beanFactory).getBeanDefinition(registryName);
                     String[] existing = bd.getDependsOn();
                     if (existing == null) {
                         bd.setDependsOn("flyway");
