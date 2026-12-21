@@ -112,8 +112,8 @@
       const created = await api.post('/mothers', {
         name, phone, address: address || null, birthDate: birth,
       });
-      showMsg(msg, 'success', `등록 완료 (ID: ${created.id})`);
       clearForm();
+      showMsg(msg, 'success', `등록 완료 (ID: ${created.id})`);
       loadList();
     } catch (e) {
       showMsg(msg, 'error', e.message);

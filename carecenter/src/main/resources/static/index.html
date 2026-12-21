@@ -229,8 +229,8 @@
         defaultStartTime: startTime + ':00',
         defaultEndTime:   endTime + ':00',
       });
-      showMsg(msg, 'success', `배정 등록 완료 (ID: ${created.id})`);
       clearForm();
+      showMsg(msg, 'success', `배정 등록 완료 (ID: ${created.id})`);
       loadBoard();
     } catch (e) {
       showMsg(msg, 'error', e.message);
