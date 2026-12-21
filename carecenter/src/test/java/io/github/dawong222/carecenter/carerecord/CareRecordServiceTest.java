@@ -101,6 +101,24 @@ class CareRecordServiceTest {
     }
 
     @Test
+    @DisplayName("다음 날 00:00 기록은 전날 요약에 포함되지 않는다")
+    void dailySummary_midnightRecord_belongsToNextDay() {
+        LocalDate day = LocalDate.of(2025, 6, 5);
+
+        // 6/5 23:59 기록 → 6/5 요약에 포함
+        careRecordService.create(assignmentId, new CareRecordCreateRequest(
+                CareRecordType.FEEDING, day.atTime(23, 59), 100, null, null));
+        // 6/6 00:00 기록 → 6/5 요약에 포함되면 안 됨
+        careRecordService.create(assignmentId, new CareRecordCreateRequest(
+                CareRecordType.FEEDING, day.plusDays(1).atStartOfDay(), 50, null, null));
+
+        DailySummaryResponse summary = careRecordService.getSummary(assignmentId, day);
+
+        assertThat(summary.feedingCount()).isEqualTo(1);
+        assertThat(summary.totalAmountMl()).isEqualTo(100);
+    }
+
+    @Test
     @DisplayName("배변 기록에 배변 종류가 없으면 400 예외가 발생한다")
     void create_diaperWithoutDiaperType_throwsException() {
         assertThatThrownBy(() -> careRecordService.create(assignmentId,

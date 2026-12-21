@@ -3,6 +3,7 @@ package io.github.dawong222.carecenter.assignment;
 import io.github.dawong222.carecenter.assignment.dto.AssignmentCreateRequest;
 import io.github.dawong222.carecenter.assignment.repository.AssignmentRepository;
 import io.github.dawong222.carecenter.assignment.service.AssignmentService;
+import io.github.dawong222.carecenter.carerecord.repository.CareRecordRepository;
 import io.github.dawong222.carecenter.caregiver.domain.Caregiver;
 import io.github.dawong222.carecenter.caregiver.repository.CaregiverRepository;
 import io.github.dawong222.carecenter.mother.domain.Mother;
@@ -27,6 +28,7 @@ class AssignmentConcurrencyTest {
 
     @Autowired AssignmentService assignmentService;
     @Autowired AssignmentRepository assignmentRepository;
+    @Autowired CareRecordRepository careRecordRepository;
     @Autowired CaregiverRepository caregiverRepository;
     @Autowired MotherRepository motherRepository;
 
@@ -35,6 +37,7 @@ class AssignmentConcurrencyTest {
 
     @BeforeEach
     void setUp() {
+        careRecordRepository.deleteAll();
         assignmentRepository.deleteAll();
         motherRepository.deleteAll();
         caregiverRepository.deleteAll();

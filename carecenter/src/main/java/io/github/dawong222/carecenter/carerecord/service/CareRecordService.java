@@ -65,14 +65,14 @@ public class CareRecordService {
 
     public List<CareRecordResponse> findByDate(Long assignmentId, LocalDate date) {
         findAssignment(assignmentId);
-        return careRecordRepository.findByAssignmentIdAndRecordedAtBetweenOrderByRecordedAt(
+        return careRecordRepository.findByDay(
                         assignmentId, date.atStartOfDay(), date.plusDays(1).atStartOfDay())
                 .stream().map(CareRecordResponse::from).toList();
     }
 
     public DailySummaryResponse getSummary(Long assignmentId, LocalDate date) {
         findAssignment(assignmentId);
-        List<CareRecord> records = careRecordRepository.findByAssignmentIdAndRecordedAtBetweenOrderByRecordedAt(
+        List<CareRecord> records = careRecordRepository.findByDay(
                 assignmentId, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
 
         long feedingCount = records.stream().filter(r -> r.getRecordType() == CareRecordType.FEEDING).count();
