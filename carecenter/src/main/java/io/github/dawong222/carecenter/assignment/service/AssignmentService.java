@@ -28,6 +28,9 @@ public class AssignmentService {
 
     @Transactional
     public AssignmentResponse create(AssignmentCreateRequest request) {
+        if (!request.defaultEndTime().isAfter(request.defaultStartTime())) {
+            throw new IllegalArgumentException("퇴근 시각은 출근 시각보다 늦어야 합니다.");
+        }
         Caregiver caregiver = caregiverService.findCaregiverById(request.caregiverId());
         Mother mother = motherService.findMotherById(request.motherId());
 

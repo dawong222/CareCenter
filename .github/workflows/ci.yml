@@ -45,8 +45,10 @@ jobs:
 
       - name: gradlew 실행 권한 부여
         run: chmod +x gradlew
+        working-directory: carecenter
 
       - name: 빌드 및 테스트
         run: ./gradlew build
+        working-directory: carecenter
         env:
           SPRING_PROFILES_ACTIVE: local
