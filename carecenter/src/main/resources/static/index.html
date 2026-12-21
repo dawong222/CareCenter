@@ -44,6 +44,19 @@
     .msg { margin-top: 10px; padding: 10px 14px; border-radius: 4px; font-size: 0.9rem; display: none; }
     .msg-success { background: #d4edda; color: #155724; }
     .msg-error { background: #f8d7da; color: #721c24; }
+
+    /* 육아 기록 */
+    .record-search { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 16px; flex-wrap: wrap; }
+    .record-search label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #555; }
+    .record-search input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.95rem; }
+    .summary-box { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+    .summary-item { background: white; border: 1px solid #dee2e6; border-radius: 8px; padding: 12px 20px; text-align: center; min-width: 100px; }
+    .summary-item .val { font-size: 1.5rem; font-weight: bold; color: #2c5f8a; }
+    .summary-item .lbl { font-size: 0.78rem; color: #666; margin-top: 2px; }
+    .record-table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.1); font-size: 0.88rem; }
+    .record-table th { background: #4a7fa5; color: white; padding: 10px 12px; text-align: left; }
+    .record-table td { padding: 9px 12px; border-bottom: 1px solid #eee; }
+    .record-table tr:last-child td { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -113,6 +126,69 @@
       <button class="btn btn-secondary" onclick="clearForm()">초기화</button>
     </div>
     <div id="form-msg" class="msg"></div>
+  </section>
+
+  <!-- 육아 기록 등록 -->
+  <section class="form-card">
+    <h2>육아 기록 등록</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>배정 ID</label>
+        <input type="number" id="cr-assignment" placeholder="예: 1">
+      </div>
+      <div class="form-group">
+        <label>종류</label>
+        <select id="cr-type" onchange="toggleCareRecordFields()">
+          <option value="FEEDING">수유</option>
+          <option value="DIAPER">배변</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>기록 시각</label>
+        <input type="datetime-local" id="cr-time">
+      </div>
+      <div class="form-group" id="cr-amount-group">
+        <label>수유량 (ml, 선택)</label>
+        <input type="number" id="cr-amount" placeholder="예: 120">
+      </div>
+      <div class="form-group" id="cr-diaper-group" style="display:none">
+        <label>배변 종류</label>
+        <select id="cr-diaper">
+          <option value="URINE">소변</option>
+          <option value="STOOL">대변</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>메모 (선택)</label>
+        <input type="text" id="cr-memo" placeholder="예: 잘 먹음">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" onclick="createCareRecord()">등록</button>
+    </div>
+    <div id="cr-msg" class="msg"></div>
+  </section>
+
+  <!-- 육아 기록 조회 -->
+  <section class="form-card">
+    <h2>육아 기록 조회</h2>
+    <div class="record-search">
+      <label>배정 ID <input type="number" id="cr-search-assignment" placeholder="예: 1"></label>
+      <label>날짜 <input type="date" id="cr-search-date"></label>
+      <button class="btn" onclick="loadCareRecords()">조회</button>
+    </div>
+    <div class="summary-box" id="cr-summary" style="display:none">
+      <div class="summary-item"><div class="val" id="s-feeding">-</div><div class="lbl">수유 횟수</div></div>
+      <div class="summary-item"><div class="val" id="s-amount">-</div><div class="lbl">총 수유량 (ml)</div></div>
+      <div class="summary-item"><div class="val" id="s-urine">-</div><div class="lbl">소변</div></div>
+      <div class="summary-item"><div class="val" id="s-stool">-</div><div class="lbl">대변</div></div>
+    </div>
+    <table class="record-table">
+      <thead>
+        <tr><th>시각</th><th>종류</th><th>수유량</th><th>배변</th><th>메모</th></tr>
+      </thead>
+      <tbody id="cr-tbody"></tbody>
+    </table>
   </section>
 </div>
 
@@ -214,6 +290,73 @@
     });
     document.getElementById('f-start-time').value = '09:00';
     document.getElementById('f-end-time').value = '18:00';
+  }
+
+  function toggleCareRecordFields() {
+    const type = document.getElementById('cr-type').value;
+    document.getElementById('cr-amount-group').style.display = type === 'FEEDING' ? '' : 'none';
+    document.getElementById('cr-diaper-group').style.display = type === 'DIAPER' ? '' : 'none';
+  }
+
+  async function createCareRecord() {
+    const type = document.getElementById('cr-type').value;
+    const body = {
+      recordType: type,
+      recordedAt: document.getElementById('cr-time').value + ':00',
+      amountMl: type === 'FEEDING' && document.getElementById('cr-amount').value
+          ? Number(document.getElementById('cr-amount').value) : null,
+      diaperType: type === 'DIAPER' ? document.getElementById('cr-diaper').value : null,
+      memo: document.getElementById('cr-memo').value || null,
+    };
+    const assignmentId = document.getElementById('cr-assignment').value;
+    const msg = document.getElementById('cr-msg');
+    const res = await fetch(`/assignments/${assignmentId}/care-records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      msg.className = 'msg msg-success';
+      msg.textContent = `기록 등록 성공 (ID: ${data.id})`;
+    } else {
+      msg.className = 'msg msg-error';
+      msg.textContent = data.message || '등록 실패';
+    }
+    msg.style.display = 'block';
+  }
+
+  async function loadCareRecords() {
+    const assignmentId = document.getElementById('cr-search-assignment').value;
+    const date = document.getElementById('cr-search-date').value;
+    if (!assignmentId || !date) return;
+
+    const [listRes, sumRes] = await Promise.all([
+      fetch(`/assignments/${assignmentId}/care-records?date=${date}`),
+      fetch(`/assignments/${assignmentId}/care-records/summary?date=${date}`),
+    ]);
+    const records = await listRes.json();
+    const summary = await sumRes.json();
+
+    const tbody = document.getElementById('cr-tbody');
+    tbody.innerHTML = '';
+    records.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${r.recordedAt.replace('T', ' ').slice(0, 16)}</td>
+        <td>${r.recordType === 'FEEDING' ? '수유' : '배변'}</td>
+        <td>${r.amountMl != null ? r.amountMl + ' ml' : '-'}</td>
+        <td>${r.diaperType === 'URINE' ? '소변' : r.diaperType === 'STOOL' ? '대변' : '-'}</td>
+        <td>${r.memo || '-'}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById('s-feeding').textContent = summary.feedingCount;
+    document.getElementById('s-amount').textContent = summary.totalAmountMl;
+    document.getElementById('s-urine').textContent = summary.urineCount;
+    document.getElementById('s-stool').textContent = summary.stoolCount;
+    document.getElementById('cr-summary').style.display = 'flex';
   }
 </script>
 </body>
